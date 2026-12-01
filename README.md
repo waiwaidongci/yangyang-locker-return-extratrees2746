@@ -27,10 +27,22 @@ curl --fail http://127.0.0.1:18295/api/workflow
 1. 分析员在 08:30 从 `POST /api/auth/login` 获得令牌。
 2. 值班员通过 `GET /api/locker-placement-intakes` 定位 `linting-locker-reshelving-A9.csv`。自有批次通过 `POST /api/locker-placement-intakes` 以名称和 JSON 行导入。
 3. 通过 `POST /api/runs` 提交 `dataset_id` 及可选 `parameters`。重复请求复用 `Idempotency-Key`。
-4. 运行从 `queued` 进入 `running`，最终保存 `succeeded` 或 `failed`。使用 `GET /api/runs/{id}` 获取结果。该结果的 `handoff.review_ids` 列出待复核项。
+4. 运行从 `queued` 进入 `running`，最终保存 `succeeded` 或 `failed`。使用 `GET /api/runs/{id}` 获取结果。该结果的 `handoff.review_ids` 列出待复核项，`model_version` 记录本次评分所用的在用版本。
 5. 审核员检查 ExtraTrees 极端随机树分类 指标 `holdout_recheck_auc`。门槛为 ≥ 0.83，低质量输出只能拒绝。
 6. 审核员向 `PUT /api/runs/{id}/review` 写入 `approve` 或 `reject` 及说明。
 7. 下游从 `GET /api/runs/{id}/release` 取带输入 SHA-256 的发布清单，并从同前缀的 `release.csv` 获取观测级或特征级交付。
+
+## 换版盲测与接管
+
+交接台在 `GET /api/model-versions` 查看在用版本与已登记版本。换版在 `POST /api/model-versions/gates` 开启，用一批**尚未揭开实绩**的已结单物件，与开闸时的在用版本同批盲测。候选和该批训练来源都在请求里给出。
+
+- 两版各自从同一训练批次拟合，只对封存的同批物件出分；任一版训练过的物件按证据摘要指纹识别，换票也不进入盲测。
+- 先各交一次预测：`POST /api/model-versions/gates/{id}/predictions` 分别提交 `candidate` 和 `incumbent`。预测在揭开前不对外显示；重试返回 `409 submission_locked`，绝不覆盖已交预测。
+- 两位都交齐后才能 `POST /api/model-versions/gates/{id}/reveal`（reviewer），揭开实绩并把该批开放给训练。实绩揭晓前，该批的观测详情被隐藏，也不能训练任何模型。
+- 候选须同批达到现行门槛 `0.83` 且严格胜过在用版才算通过。`PUT /api/model-versions/gates/{id}/review` 写 `approve` 即接管评分，写 `reject` 保留在用版。
+- 并发换版：首份获批的接管后续评分；同批后续获批保留盲测结果（`outcome=retained_blind_result`），须另取未揭晓的回单再与当时的在用版重比。
+- 回读 `GET /api/model-versions/gates/{id}` 可查接管依据（`result`、`review`、`serving`）、两版预测（`predictions`，揭开后可见）和回单实绩（`receipts`）。测试见 `backend/tests/test_version_gate.py`。
+
 
 登录请求样例
 

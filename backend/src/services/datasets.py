@@ -34,8 +34,14 @@ def ingest(data, actor_id):
 def detail(dataset_id):
     with pool.connection() as conn:
         record = datasets.retrieve(conn, dataset_id)
+        sealed = conn.execute(
+            "SELECT 1 FROM version_gates WHERE dataset_id=%s AND state='collecting'", (dataset_id,)
+        ).fetchone()
     if record is None:
         raise Problem(404, "dataset_missing", "Observation batch was not found.")
+    if sealed is not None:
+        # A batch under blind comparison keeps its outcomes sealed until reveal.
+        return {**record, "rows": None, "preview": [], "sealed": True}
     return {**record, "preview": record["rows"][:5]}
 
 

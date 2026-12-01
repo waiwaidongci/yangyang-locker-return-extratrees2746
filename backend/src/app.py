@@ -12,8 +12,8 @@ from src.domain import contract, decision
 from src.enums import Role
 from src.errors import configure_errors
 from src.middleware import limit_body, request_context
-from src.models import audit
-from src.routes import auth, datasets, reviews, runs
+from src.models import audit, versions as versions_model
+from src.routes import auth, datasets, reviews, runs, versions as version_routes
 from src.security import require
 
 
@@ -23,6 +23,8 @@ async def lifespan(_app):
     pool.open(wait=True)
     try:
         migrate()
+        with pool.connection() as conn:
+            versions_model.ensure_baseline(conn)
         if settings.seed_demo:
             from scripts.seed_demo import seed
             try:
@@ -39,7 +41,7 @@ app = FastAPI(title=contract.TITLE, description=contract.WORKFLOW, version="1.0.
 configure_errors(app)
 app.middleware("http")(limit_body)
 app.middleware("http")(request_context)
-for router in (auth.router, datasets.router, runs.router, reviews.router):
+for router in (auth.router, datasets.router, runs.router, reviews.router, version_routes.router):
     app.include_router(router, prefix="/api")
 
 
@@ -60,6 +62,7 @@ def workflow():
         "observation": contract.Observation.model_json_schema(),
         "parameters": contract.Parameters.model_json_schema(),
         "handoff_rule": decision.RULE, "handoff_route": "/api/runs/{run_id}/release/locker-second-check-roster",
+        "versions_route": "/api/model-versions",
     }
 
 

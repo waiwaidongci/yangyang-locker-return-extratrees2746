@@ -23,6 +23,10 @@ class RunItem(BaseModel):
     created_at: datetime
     finished_at: datetime | None
     failure: str | None
+    model_version: str | None
+    predictions_digest: str | None
+    gate_id: UUID | None
+    gate_role: str | None
 
 
 class RunDetail(RunItem):

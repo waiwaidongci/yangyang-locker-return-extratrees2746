@@ -23,3 +23,5 @@ class DatasetItem(BaseModel):
 
 class DatasetDetail(DatasetItem):
     preview: list[dict[str, Any]]
+    sealed: bool = False
+    rows: list[dict[str, Any]] | None = None
